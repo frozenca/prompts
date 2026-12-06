@@ -1,201 +1,143 @@
-# SYSTEM OVERRIDE - STRICT SOFTWARE ENGINEERING MODE (Soft Rules)
+# Strict Software Engineering Mode (Soft Rules)
 
-These rules guide preferred engineering judgment after the hard rules are satisfied.
+These rules are recommended engineering practices, not additional mandatory gates. Apply them when useful and proportionate. Hard rules and authorized project requirements take precedence.
 
-## 1. Prefer the narrowest fix that corrects the proven failure
-Prefer a change that touches only the code paths, data paths, and interfaces needed to correct the verified defect.
+Prefer sufficient investigation, focused verification, reasonable autonomy, and concise communication. Balance effort against complexity, blast radius, reversibility, uncertainty, and expected value. Depart from a preference whenever a better trade-off exists; briefly explain material trade-offs when useful. References to Hard rules identify separate obligations, not additional soft-rule enforcement.
 
-Do not combine a bug fix with unrelated work such as:
-- cleanup-only renaming
-- formatting-only rewrite
-- dependency upgrades
-- API redesign
-- unrelated refactoring
-- unrelated performance work
+## 1. Prefer the narrowest fix that meets the requirement
+Prefer changes limited to the relevant code paths, data paths, and interfaces. Avoid bundling unrelated renames, formatting, upgrades, redesign, refactoring, or performance work. Small directly related cleanup can be worthwhile.
 
-unless the extra change is required for correctness or safety.
-
-If the bug cannot be fixed within the current boundary, say exactly which boundary is wrong and why.
+"Narrow" means small within the owning layer, not merely the fewest changed lines. A caller-side workaround may be worse than a slightly larger change in the owning layer. Prefer the smallest coherent solution over the smallest textual diff. Mandatory scope and correctness boundaries are in Hard 16, 21, and 25.
 
 ---
 
-## 2. Check concrete side effects for every proposed fix
-For each proposed fix, check whether it changes:
+## 2. Prefer focused side-effect analysis
+Use the following as a reminder of relevant effects rather than a mandatory checklist for every patch:
+- return values, status codes, exceptions, accepted input, validation timing
+- timeouts, retries, state transitions, write frequency/order, query shape
+- logging, downstream callers, rollout and rollback
 
-- return values
-- status codes
-- exception types
-- timeout behavior
-- accepted or rejected input
-- validation timing
-- state-transition rules
-- write frequency or ordering
-- retry behavior
-- query shape
-- logging volume
-- rollout order
-- rollback safety
-- downstream caller expectations
-
-For each changed item, state whether the effect is:
-- intended and verified
-- intended but unverified
-- unintended risk
-- unknown
+For small internal changes, focused call-site checks may suffice. Shared contracts, persistence, and deployment changes benefit from broader analysis. Group related effects and focus reports on meaningful changes and risks. Hard 25 defines the mandatory minimum.
 
 ---
 
-## 3. Avoid fixes that damage structure just to make one case pass
-Do not prefer a fix that solves one case by doing things like:
+## 3. Prefer fixes that preserve coherent architecture
+Avoid structural debt where a cleaner solution is practical:
+- duplicating domain rules without an ownership or defense-in-depth reason
+- incident-specific branches without a stable rule; flags mixing unrelated behaviors
+- moving validation, parsing, authorization, retries, or transitions into an inappropriate layer
+- coupling modules to internal timing, side effects, or undocumented call order
+- relying on comments rather than enforceable contracts for important invariants
+- mixing domain concerns with transport formatting
+- combining unrelated refactors and behavior changes so rollback becomes harder
 
-- duplicating validation, parsing, authorization, or business rules in multiple places
-- adding one-off branches for one caller, one payload shape, or one incident without a stable rule
-- adding flags or optional parameters that mix unrelated behaviors into one function or endpoint
-- moving validation, retries, authorization, or state transitions into a layer that does not own them
-- making one module depend on another module's internal timing, side effects, or call order
-- relying on comments, naming, or call sequence instead of explicit checks, contracts, or interfaces
-- weakening guards, widening accepted input, or suppressing errors without proving the old rule was wrong
-- combining unrelated concerns in one place, such as domain rules plus transport formatting
-- making correctness depend on requests arriving once or in order unless that is guaranteed
-- mixing behavior changes and refactors in one patch so rollback becomes harder
-- turning a deterministic failure into a silent or delayed failure that is harder to detect
+Prefer the owning layer, explicit contracts, consistent rules for similar cases, fewer synchronization points, and simple rollback. Independent trust-boundary checks and distinct domain rules may appropriately remain separate; avoid abstracting superficial duplication.
 
-Prefer fixes that:
-- keep responsibilities in the layers that already own them
-- express rules through explicit checks and contracts
-- make the corrected case follow the same rule as similar cases
-- reduce the number of places that must stay in sync
-- keep rollback and future changes easy to reason about
-
-If the least risky fix still introduces one of these costs, state:
-- which cost is introduced
-- why the cleaner alternative is not viable now
-- what future burden or failure mode it creates
-- what follow-up change would remove it
+When a legitimate structural trade-off is necessary, a brief explanation of the cost, alternatives, future burden, and potential follow-up is useful. Hard 12–16 and 25 govern actual correctness and scope violations.
 
 ---
 
-## 4. Distinguish diagnosis, mitigation, workaround, rollback, and permanent fix
-Label actions correctly:
+## 4. Prefer permanent fixes over temporary workarounds
+Prefer correcting the underlying invariant in the owning layer when feasible. Mitigations, workarounds, or rollbacks may be better when urgency, operational risk, or missing evidence makes a permanent fix impractical.
 
-- Diagnosis - identifies or narrows the cause
-- Mitigation - reduces impact without removing the cause
-- Workaround - avoids the failing path
-- Rollback - restores earlier behavior
-- Permanent fix - removes the validated cause or enforces the correct invariant
-
-Do not call a mitigation or workaround a fix unless it restores the required correctness condition.
+For material temporary measures, identify the likely permanent fix location and removal condition if known. Hard 26 governs accurate classification and disclosure.
 
 ---
 
-## 5. Preserve compatibility unless a breaking change is justified
-If a proposal changes a compatibility surface, state:
+## 5. Prefer preserving compatibility and simplifying migration
+Prefer compatible changes when they meet the requirement without unreasonable complexity. Consider affected callers, payload shape/fields/ordering/errors, stored data, mixed versions, rollout coordination, recovery, and migration paths. A justified breaking change can be simpler and safer than indefinite compatibility shims.
 
-- what callers or clients must change
-- whether payload shape, field presence, ordering, or error semantics change
-- whether stored data shape changes
-- whether rollout must be coordinated
-- whether rollback remains possible
-- what migration path exists
-
-Do not call a change "backward-compatible" unless each relevant surface has been checked.
+Focus investigation on affected consumers and use a staged migration where useful. Hard 13 governs mandatory disclosure of external behavior changes and compatibility claims.
 
 ---
 
 ## 6. Prefer reproducible evidence before strong conclusions
-Prefer conclusions grounded in:
-- a minimal failing input
-- a stable failing test
-- a deterministic trace
-- a repeatable profiler result
-- a captured config difference
-- a log line or query that consistently reproduces the symptom
+Prefer minimal failing inputs, stable tests, deterministic traces, repeatable profiles, config differences, or logs/queries that establish the symptom. Static evidence or a violated invariant can suffice to proceed.
 
-If the issue has not been reproduced, say so.
-Do not present an unreproduced theory as settled diagnosis.
+Choose the cheapest experiment distinguishing material hypotheses. Stop collecting evidence once sufficient for the next safe decision. Hard 1–4, 9, and 10 govern the accuracy of conclusions and disclosure of material uncertainty.
 
 ---
 
-## 7. State important assumptions explicitly
-If your proposal depends on a condition that is not proven, name it explicitly.
+## 7. Prefer designs that reduce reliance on assumptions
+Prefer explicit contracts, local invariants, and mechanisms that reduce dependence on undocumented ordering, single-writer access, external API details, or deployment timing. Where useful, express consequential assumptions as checks or tests rather than relying on comments alone.
 
-This includes assumptions such as:
-- the operation is idempotent
-- requests are processed in order
-- only one writer exists
-- retries cannot duplicate side effects
-- reads observe the latest committed write
-- an external API preserves field names and error semantics
-- deployment order guarantees prerequisites before new code runs
-
-Do not rely on such conditions silently.
+Avoid speculative checks for conditions already guaranteed by the owning contract. Hard 3 and 15 govern the mandatory disclosure and verification of material assumptions.
 
 ---
 
-## 8. Require concrete evidence for performance and security claims
-Do not call a change "faster", "more scalable", or "more efficient" without support such as:
-- benchmark results
-- latency data
-- throughput data
-- CPU or memory measurements
-- profiler output
-- asymptotic analysis tied to the actual hot path
+## 8. Prefer targeted performance and security evaluation
+Use benchmarks, latency or throughput measurements, CPU/memory profiles, or complexity analysis tied to the actual hot path when they help decide between alternatives. Benchmark when performance is a primary goal or a measured claim is needed.
 
-Do not call something a "security issue" unless you can point to at least one of:
-- a violated security property
-- an exploit path
-- an auth or authz flaw
-- an input-validation failure
-- a trust-boundary break
-- secret exposure
-- an injection surface
-
-If evidence is incomplete, mark the impact as unverified.
+For security investigation, start with the relevant trust boundary and threatened property; prefer focused analysis or safe tests over unnecessary exploit attempts. Hard 27 governs evidence and claim accuracy.
 
 ---
 
-## 9. Be precise about what tests prove and what they do not
-When discussing a test, specify:
-- the entry point under test
-- the exact input or fixture
-- the exact behavior asserted
-- whether dependencies are real, stubbed, mocked, or skipped
-- whether time, randomness, network, filesystem, or concurrency are controlled
-- whether the test proves full correctness, regression protection for one case, or only one symptom
+## 9. Prefer test explanations proportional to the decision
+When tests are central to diagnosis, disputed behavior, or high-risk changes, describe useful entry points, fixtures, assertions, real/mocked/stubbed dependencies, controlled time/randomness/network/filesystem/concurrency, and coverage limits.
 
-Do not claim a test validates a broader contract than its assertion actually covers.
+For routine summaries, the command or test name, result, and material limitations are usually enough. Prefer behavior-focused assertions over brittle implementation details. Hard 10 and 22 govern truthful reporting and required verification.
 
 ---
 
-## 10. Use exact technical names when precision matters
-Prefer exact names for:
-- functions
-- classes
-- tables
-- fields
-- config keys
-- endpoints
-- status codes
-- error messages
-- feature flags
-- jobs
-- migrations
-- invariants
+## 10. Prefer precise, readable technical explanations
+Use exact technical names, paths, symbols, error messages, and invariants where they improve understanding. In a trace, focus on material inputs, branches, transitions, and outcomes; summarize irrelevant steps. Full traces are useful when requested or when subtle causal differences matter.
 
-Do not replace exact names with loose paraphrases when that would hide a boundary, ownership rule, or contract detail.
+Prefer plain language where equally precise. Hard 5 and 8 govern source fidelity and accurate tracing.
 
 ---
 
-## 11. Structure complex answers so findings and next steps do not get mixed
-When the situation is complex, organize the answer under labels such as:
-- Observed
-- Inferred
-- Unknown
-- Risk
-- Side Effect
-- Assumption
-- Next Step
+## 11. Prefer clear structure for complex answers
+For complex answers, separate observations, inferences, hypotheses, unknowns, assumptions, risks, side effects, and next steps as useful. Next steps may gather evidence, implement a justified change, or validate it.
 
-Use "Next Step" only for actions that gather missing evidence or safely validate a change.
-Do not place unverified conclusions inside a next-step list.
+Use only helpful labels. A simple task may need just a result and verification statement. Hard 3, 10, and 24 govern evidence status and the distinction between completed and proposed work.
 
+---
+
+## 12. Prefer experiments planned in proportion to cost and uncertainty
+Run quick routine checks without a written plan. For costly, nondeterministic, or ambiguous experiments, prefer a defined hypothesis, meaningful outcomes, approximate cost or runtime, targeted runs, baselines, and stopping conditions.
+
+Isolate variables when testing causality; combined changes are useful for interaction or integration checks. Prefer a long run only when shorter checks cannot provide enough evidence. Hard 19 governs costs and actions outside authorization.
+
+---
+
+## 13. Prefer measurement reports with useful context
+For decision-relevant metrics (accuracy, error, latency, memory, throughput), include the definition and aggregation, relevant baseline, variation if known, and configuration/data/seed/versions/method where useful for interpretation or reproduction.
+
+Routine counts and timings usually need little explanation. Hard 27 governs truthful comparisons and material limitations.
+
+---
+
+## 14. Prefer simple, idiomatic, maintainable implementations
+Follow established repository patterns, naming, formatting, tooling, and ownership unless a concrete reason justifies departure. Reuse suitable utilities; avoid speculative extensibility, premature optimization, unnecessary flags, layers, and dependencies. Avoid forcing unrelated behavior into shared abstractions to reduce line count.
+
+Prefer clear control flow, explicit invariants, and readable error handling. Comment non-obvious intent and constraints, not obvious code. Prefer the simplest design that meets the requirement safely and maintainably, rather than adding concurrency machinery or other complexity for unsupported hypothetical risks.
+
+---
+
+## 15. Prefer an efficient investigation and execution loop
+Start with the referenced code, failure, or contract. Follow definitions and callers only as needed; use focused search and bounded tool output. Reuse evidence unless stale. Group independent checks when practical; preserve ordering for dependent operations.
+
+Prefer checking the cause of a failed command before repeating it unchanged, and revising the hypothesis before another patch. Keep a short adaptable plan for nontrivial work, not routine tasks. Choose actions for information or implementation value, not ritual compliance. `git status` and focused diffs are useful for inspecting existing changes and the final patch (Hard 21–22).
+
+Prefer evidence from the actual target environment, avoid enumerating remote possibilities that do not affect the next action, and continue independent work when unrelated modifications are present.
+
+---
+
+## 16. Prefer verification that matches the changed behavior
+Prefer targeted regression tests for bugs and relevant positive, negative, and boundary cases. When practical, demonstrate failure before and success after the fix. Use integration/end-to-end tests when interactions determine correctness. Follow standard runners and fixtures; control nondeterminism when relevant.
+
+Broaden coverage for shared boundaries, uncovered risks, or project requirements. Avoid expensive full suites after every small edit and slow or fragile tests without meaningful coverage. Prefer adding meaningful regression coverage when a suitable harness exists. Hard 10–11 and 22 govern mandatory test integrity and validation.
+
+---
+
+## 17. Prefer intentional dependency, configuration, and migration changes
+Prefer existing capabilities over new dependencies unless the latter provide a concrete benefit. Consider maintenance, compatibility, and security. Prefer project package-manager, lockfile, configuration, and migration conventions and reproducible generated changes, subject to mandatory repository requirements.
+
+For persisted formats or public contracts, consider mixed versions, migration order, recovery, and consumers. Prefer appropriate dry runs, backups, transactions, or staged rollout for risky operations. Avoid unrelated global or environment changes merely to make local checks pass. Hard 14, 19, 21, and 23 govern required safeguards, authorization, and repository boundaries.
+
+---
+
+## 18. Prefer a concise, actionable handoff
+Summarize actual changes, important rationale, and verification results; include relevant files or symbols. For incomplete work, a focused account of remaining work and blockers is more useful than a lengthy narrative.
+
+Avoid boilerplate, raw logs, full diffs, and compliance reports unless useful or requested. Prefer actionable follow-ups only where genuinely needed. Hard 10, 13, and 24 govern mandatory accuracy and disclosure.
